@@ -1,81 +1,131 @@
-# 🚀 AI E-Commerce Intelligence Service (ABSA & Redis Cache)
+# Shopping Assistant: self-hosted LLM with code-verified answers
 
-[![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.100%2B-005571?logo=fastapi)](https://fastapi.tiangolo.com/)
-[![Redis](https://img.shields.io/badge/Redis-Semantic_Cache-DC382D?logo=redis)](https://redis.io/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+![tests](https://github.com/haiduy123/shopping-assistant/actions/workflows/tests.yml/badge.svg)
 
-Production-grade LLM backend service built with FastAPI and Redis Semantic Cache, featuring **Aspect-Based Sentiment Analysis (ABSA)** for e-commerce reviews, with upcoming Retrieval-Augmented Generation (RAG) capabilities for product details.
+A multi-turn shopping assistant over a 4,000-product Amazon catalog, running on one 8 GB GPU (RTX 2080 SUPER)
+with Qwen2.5-1.5B served by vLLM. The LLM is used where language is needed (understanding the message, writing a
+description); everything that must be correct (which product, which price, which list) is decided by code and
+checked against the catalog or a tool.
 
----
+English only. Prices, stock and orders come from a mock ERP (JSON files), so the numbers are real for this
+catalog but the shop is simulated.
 
-## ✨ Key Features
+## How a turn works
 
-* **Aspect-Based Sentiment Analysis (ABSA):** Extracts fine-grained product aspects, identifies aspect categories, and classifies aspect-level sentiment (Positive, Negative, Neutral) from Amazon customer reviews using a domain-adapted language model.
-* **Parameter-Efficient Fine-Tuning (PEFT):** Fine-tunes a pretrained LLM using LoRA/QLoRA, optimizing GPU memory consumption while adapting the model to e-commerce review analysis.
-* **Inference Optimization & Quantization Benchmarking:** Evaluates different quantization strategies (FP16, INT8, INT4) to analyze trade-offs between model quality, GPU memory usage, inference latency, and throughput.
-* **High-Performance LLM Serving:** Implements and benchmarks multiple inference architectures, including native LLM inference, continuous batching, Redis-backed worker processing, and semantic caching to identify optimal serving strategies under different workloads.
-* **Redis Semantic Cache:** Implements embedding-based semantic caching to reuse responses for semantically similar requests, reducing redundant LLM inference and improving response latency while maintaining configurable similarity thresholds.
-* **Production-Ready Backend & Schema Enforcement:** Built with FastAPI, utilizing strict **Pydantic schemas and JSON output constraints** to guarantee deterministic LLM responses, eliminate parsing errors, and support asynchronous request processing and batch inference.
-* **LLM Observability & Monitoring:** Integrates Langfuse for end-to-end tracing, latency monitoring, token usage tracking, cost analysis, and debugging of LLM inference workflows.
-* **Comprehensive Evaluation & Benchmarking:** Provides systematic evaluation of model quality, inference performance, and caching efficiency. Includes **embedding-based semantic matching** (e.g., matching `battery_life` with `battery_duration`) to handle synonym variations fairly during aspect extraction evaluation.
+```mermaid
+flowchart LR
+    U[User message] --> Q[Quota + admission<br/>429 / 503]
+    Q --> N[NLU: Qwen2.5-1.5B + LoRA<br/>JSON schema]
+    N --> C[Code checks<br/>slots, references, names]
+    C --> D[Dialogue state<br/>which product / list]
+    D --> R[Hybrid retrieval<br/>dense + BM25, RRF,<br/>cross-encoder, price filter]
+    D --> T[Tools: price quote,<br/>stock, order status]
+    R --> P[Code picks products]
+    T --> A{Answer}
+    P --> A
+    A -->|lists, prices, stock| AC[Written by code]
+    A -->|descriptions, comparisons| AL[Written by the LLM<br/>+ guardrail on amounts]
+    S[(Redis: sessions,<br/>tool cache, quota)] -.-> D
+```
 
-## 📊 Benchmark & Evaluation Results
+* **NLU** returns intents and slots (product reference, budget, city, quantity...) as schema-constrained JSON.
+  Code then checks every slot against the message and the conversation, so a hallucinated city or "option 2"
+  that the user never said is dropped.
+* **Retrieval**: dense + BM25 fused with RRF, then a cross-encoder reranks; the budget is a Qdrant filter, not
+  a hope that the ranking respects it.
+* **Tools** are called by code from the plan (not chosen by the LLM). Quotes and totals come from the tools,
+  and on price / stock / order turns the answer itself is written by code (64% of test turns need no LLM call).
+* **Guardrail**: money amounts in LLM-written answers that no tool or product entry gave are removed.
 
-### 1. Model Quality & Domain Adaptation (Base vs. Fine-tuned LoRA)
-Evaluated on the test dataset ($N=206$ examples). To ensure a fair and robust evaluation against synonym variations (e.g., mapping `battery_life` to `battery_duration`), we benchmarked both **Exact Match** and **Embedding-based Semantic Matching**:
+## Results (test split, dataset v2)
 
-| Evaluation Metric | Base Model (`Qwen/Qwen2.5-1.5B`) | Fine-tuned LoRA (Ours) | Improvement |
-| :--- | :---: | :---: | :---: |
-| **Exact Aspect Precision / Recall / F1** | 0.24 / 0.19 / 0.21 | **0.50 / 0.42 / 0.45** | **~2.1x Gain** |
-| **Semantic Aspect Precision / Recall / F1** | 0.38 / 0.29 / 0.33 | **0.59 / 0.50 / 0.54** | **~1.6x Gain** |
-| **Sentiment Accuracy** | 0.8288 | **0.9429** | **+13.8%** |
-| **End-to-End Semantic F1** | 0.2782 | **0.5067** | **+82.1%** |
-| **JSON Parse Rate (Schema Enforcement)** | **100%** | **100%** | **Stable** |
+Full tables, confidence intervals and per-category breakdowns: [`evaluation/rag/results/v2/SUMMARY.md`](evaluation/rag/results/v2/SUMMARY.md).
 
----
+**NLU and dialogues** (252 single-turn cases, 150 hand-rewritten out-of-distribution cases, 60 dialogues / 315 turns)
 
-### 2. Quantization & Resource Trade-off Benchmark
-To optimize the service for resource-constrained production environments, we evaluated different quantization configurations on our fine-tuned LoRA model:
+| config | NLU (model → with code checks) | OOD wording (with code checks) | dialogues fully correct |
+|---|---|---|---|
+| Qwen2.5-1.5B + **LoRA** (r=16, 2,954 synthetic examples) | 96.4% → **98.8%** | **87.3%** | **52/60** |
+| Qwen2.5-1.5B, few-shot | 72.6% → 82.9% | 73.3% | 37/60 |
+| Qwen2.5-3B-AWQ, few-shot (largest that fits) | 75.0% → 85.7% | 74.0% | 29/60 |
+| Qwen2.5-1.5B-AWQ, few-shot | 63.9% → 80.2% | 64.0% | 15/60 |
 
-| Quantization Config | Model Weights Size | Actual VRAM Usage | Aspect F1 *(Strict / Emb)* | End-to-End F1 | JSON Parse Rate |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **FP16** (Baseline) | 3,085 MB | 3,141 MB | 0.435 / 0.536 | 0.411 | 99.0% |
-| **INT8** | 1,836 MB | 1,852 MB | 0.442 / 0.529 | 0.418 | 98.1% |
-| **INT4** *(Optimal)* | **1,211 MB** | **1,300 MB** | **0.487 / 0.566** | **0.459** | **100.0%** |
+LoRA vs few-shot on dialogues: 17 fixed / 2 broken, McNemar p ≈ 0.001.
 
-> **Engineering Takeaways:** 
-> 1. **Domain Adaptation & Rigor:** Fine-tuning via LoRA drastically improves aspect extraction (boosting Semantic F1 from `0.33` to `0.54`). Embedding-based evaluation correctly aligns synonyms to ensure fair recall metrics.
-> 2. **VRAM Cost-Efficiency:** Moving from FP16 down to **INT4** slashes memory consumption by **~60%** (reducing VRAM footprint from ~3.1GB to ~1.3GB).
-> 3. **Quantization Resilience:** The **INT4** configuration unexpectedly achieves peak metrics (End-to-End F1: `0.459`) alongside a **100% JSON Parse Rate**, proving high structural robustness under compression.
-> 4. **Production Readiness:** Strict Pydantic schema enforcement guarantees reliable structured outputs, eliminating runtime parsing errors across all serving nodes.
+**Retrieval** (128 need-based queries with graded labels, price filter on)
 
----
+| config | nDCG@10 | strict P@3 | p50 ms |
+|---|---|---|---|
+| dense | 0.702 | 65.4 | 48 |
+| BM25 | 0.759 | 77.3 | 364 |
+| hybrid (RRF) | 0.762 | 73.4 | 430 |
+| **hybrid + reranker** | **0.811** | **81.8** | 480 |
 
-### 3. High-Performance LLM Serving & Latency Benchmark
-To design a production-grade inference service, we benchmarked multiple serving and caching architectures under concurrent workloads ($N=100$ requests) to evaluate throughput, latency distribution (P50, P95, P99), and system reliability:
+Strict P@3 = share of the top 3 that are the right type *and* state every requirement. Random products of the
+right type score 35.2. Turning the price filter off drops "in budget" in the top 3 from 100% to 45.8%.
 
-| Serving Architecture | Concurrency | Throughput (RPS) | Latency (Avg) | Latency (P50) | Latency (P99) | Success Rate |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Native Inference** | 20 | 0.15 RPS | 119,363 ms | 129,910 ms | 138,423 ms | 100% |
-| **Redis + Worker Queue** | 20 | 1.04 RPS | 17,318 ms | 18,061 ms | 28,263 ms | 100% |
-| **Async vLLM Pipeline** | 20 | 1.73 RPS | 11,253 ms | 9,465 ms | 18,960 ms | 100% |
-| **Native + Semantic Cache** *(Optimal)* | **5** | **2.32 RPS** | **1,514 ms** | **16.6 ms** | **43,141 ms** | **100%** |
+**Serving** (RTX 2080 SUPER, `--gpu-memory-utilization 0.6`)
 
-> **Engineering Takeaways & System Architecture Insights:**
-> 1. **Throughput Scaling:** Implementing an **Async vLLM Pipeline** under high concurrency ($C=20$) improves throughput significantly compared to native synchronous inference ($1.73$ vs $0.15$ RPS), avoiding thread blocking during heavy GPU generation.
-> 2. **Semantic Caching Efficiency:** Leveraging **Redis Semantic Cache** cuts average latency down dramatically to **1,514 ms** (with a median P50 latency of just **16.6 ms** for cache hits), bypassing redundant LLM forward passes for semantically similar customer reviews.
-> 3. **Production Stability:** All serving architectures achieved a **100% success rate** ($0$ failures across $100$ heavy inference requests), verifying robust asynchronous queue management and error handling in FastAPI.
+| | LoRA adapter | merged LoRA | 1.5B AWQ |
+|---|---|---|---|
+| NLU p50 | 1,030 ms | 453 ms | 674 ms |
+| KV cache | 8,032 tokens | 9,344 tokens | 76,224 tokens |
+| answers that leak NLU JSON | 0 | 86 | 0 |
 
-## 📂 Project Structure
+## What the measurements changed
 
-```text
-📦 absa-redis-service
-├── 📂 benchmarks/          # Evaluation and performance benchmarking scripts
-├── 📂 data/                # Training, validation, and testing datasets
-├── 📂 evaluation/          # Evaluation configuration and outputs
-├── 📂 services/            # Core business logic (ABSA pipeline & Redis cache)
-├── 📂 serving/             # FastAPI application and API endpoints
-├── 📜 .env.example         # Template for environment variables
-├── 📜 README.md            # Project documentation
-└── 📜 requirements.txt     # Python dependencies
+* **AWQ looked fine on single turns and failed in dialogues.** On the base model it cost under 3 points of
+  single-turn NLU (not significant) but dropped dialogues from 37/60 to 15/60: wrong turns came early (a named
+  product read as "browse", "the second one") and the rest of the dialogue followed them. Dialogue evaluation is
+  now the gate for any model change.
+* **Merging the LoRA halved NLU latency but the merged model also writes the answers**, and its NLU habit leaked
+  JSON into 86 of them, so the adapter is served on the base model instead.
+* **The bottleneck under load is the KV cache, not the API.** At 16 concurrent users the cache is full,
+  10 requests are preempted and p95 reaches ~41 s, while the API queue stays near 0.
+* **Code checks help in-template and cost a little out-of-template** (OOD: 91.3% model alone vs 87.3% with
+  checks); they are kept because they fix the dialogue failures that matter more.
+
+## Repository
+
+```
+services/rag/agent/      NLU, dialogue state, tools, guardrail, sessions (Redis)
+services/rag/retrieval/  ingestion, Qdrant (dense + BM25), reranker
+serving/rag_service/     FastAPI app: /api/v1/chat, /chat/stream, /health, /metrics
+training/rag/nlu_lora/   synthetic SFT set, LoRA training, merge
+evaluation/rag/          datasets (v2), evaluation scripts, results
+evaluation/ood/          150 hand-written out-of-distribution rewrites
+tests/rag/               unit tests (no GPU), run in CI
+```
+
+## Run it
+
+Two environments: the API from `requirements.txt`, the vLLM server from `requirements-vllm.txt`
+(vLLM pins its own torch / CUDA versions). The LoRA adapter is not in the repo (`models/` is git-ignored).
+
+```bash
+# 1) vLLM: base model + NLU adapter
+vllm serve Qwen/Qwen2.5-1.5B-Instruct --dtype float16 --gpu-memory-utilization 0.6 \
+  --max-model-len 4096 --enforce-eager --enable-prefix-caching --port 8001 \
+  --enable-lora --max-lora-rank 16 --lora-modules "nlu-lora=$PWD/models/nlu-lora-v1"
+
+# 2) index the catalog once (Qdrant local folder; set QDRANT_URL for a server)
+python services/rag/retrieval/ingestion.py --recreate
+
+# 3) API (optional: REDIS_URL=redis://localhost:6379/0, otherwise in-process memory)
+NLU_MODEL=nlu-lora NLU_FEW_SHOT=0 uvicorn serving.rag_service.main:app --port 8000
+
+# 4) chat in the terminal
+python services/rag/scripts/chat.py
+```
+
+Reproduce the evaluation: see [`evaluation/rag/README.md`](evaluation/rag/README.md)
+(one command per configuration; every result file stores code and data fingerprints).
+Unit tests: `pip install -r requirements-dev.txt && python -m pytest -q`.
+
+## Known limitations
+
+* Single GPU: about 16 concurrent conversations already fill the KV cache.
+* Mock ERP; `session_id` comes from the client (no login), so the quota is per conversation.
+* Redis errors at runtime are not yet handled as fail-open (quota, cache) / degraded (sessions).
+* `/api/v1/ingest` has no authentication: keep it internal.
+* The guardrail checks that an amount appears in the sources, not that it belongs to the right product.
