@@ -1,0 +1,4 @@
+# vLLM server env (separate from the API env). Python: 3.12.11
+torch==2.8.0+cu129
+transformers==4.49.0
+xformers==0.0.27.post2

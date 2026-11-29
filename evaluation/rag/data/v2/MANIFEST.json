@@ -1,0 +1,66 @@
+{
+  "version": "v2",
+  "fingerprint": "6e86ad282448",
+  "created_utc": "2026-11-22T04:03:25+00:00",
+  "seeds": {
+    "nlu": 2911,
+    "conversations": 2912,
+    "retrieval": 2913
+  },
+  "conversations_per_script": 15,
+  "files": {
+    "nlu_dev.jsonl": {
+      "sha256": "154d0b2839dd30ff530c77f2ac519e3aee7769c147db81a34fc39943cb5f8868",
+      "rows": 180
+    },
+    "nlu_test.jsonl": {
+      "sha256": "4a2566794bf4b9ee43891b9b6d8995fa67cd7d71f3a9bb7020a5756a583e56d4",
+      "rows": 252
+    },
+    "conversations_dev.jsonl": {
+      "sha256": "b4d6be9d05339304434826c3399b900fa0c7e9251930cd7fe0ebcc86bb4178ba",
+      "rows": 8,
+      "turns": 70
+    },
+    "conversations_test.jsonl": {
+      "sha256": "412a155279ef255d57d3e9205e2d6e62e06ca210fcc60896b41afa1c39979f86",
+      "rows": 60,
+      "turns": 315
+    },
+    "retrieval.jsonl": {
+      "sha256": "9cc265968c703818700d36f30e5eace7ed973613688b0c90515efd9790a49e26",
+      "rows": 221
+    }
+  },
+  "excluded_trained_products": 357,
+  "sft_files": {
+    "train.jsonl": "1fd7491097185d178b99b0349692e28cb226a9d20fc341b138900c33420ada33",
+    "val.jsonl": "f9eadd188e9bd5b796601f43a0a890c6117ba11b651da9b1a94e2725d4cd7a47"
+  },
+  "code_at_build": {
+    "services": "794101ae5254",
+    "serving": "8e91b417031e",
+    "evaluation/rag": "82d2b9d77029",
+    "all": "b935e98dafe4"
+  },
+  "rules": [
+    "test cases contain no product seen in LoRA training",
+    "type words must be in the product name",
+    "do not rebuild; do not read test errors while changing code"
+  ],
+  "extra_files": {
+    "retrieval_needs.jsonl": {
+      "sha256": "983215a2f6f9731d1579f6e7f45e41ce3204c3a3dd1fdc97b9c3881ea2e778f8",
+      "rows": 128,
+      "builder": "build_retrieval_needs.py",
+      "labels": "graded 0/1/2, rule-based on title + features, hand-reviewed sample"
+    },
+    "nlu_ood.jsonl": {
+      "sha256": "ba4c327b7f505b9283c3708cb18017cb1f292abd1fc89509400cfd78996acaec",
+      "rows": 150,
+      "builder": "evaluation/ood/build_nlu_ood.py",
+      "note": "hand-written rewrites of 150 nlu_test cases, same gold",
+      "closest_train_ratio_median": 0.5415000000000001
+    }
+  }
+}

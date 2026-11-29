@@ -1,0 +1,14 @@
+# Light dependencies for the unit tests (no GPU, no torch, no vLLM)
+pytest
+pydantic
+loguru
+numpy
+httpx
+openai
+fastapi
+prometheus-client
+qdrant-client
+redis
+langchain-core
+langchain-openai
+langgraph

@@ -1,0 +1,35 @@
+{
+  "HN_HUB": {
+    "city": "Hanoi",
+    "region": "North",
+    "base_fee_usd": 1.5,
+    "per_kg_usd": 0.8,
+    "eta_days": [
+      1,
+      2
+    ],
+    "vat_rate": 0.1
+  },
+  "DN_HUB": {
+    "city": "Da Nang",
+    "region": "Central",
+    "base_fee_usd": 2.0,
+    "per_kg_usd": 1.0,
+    "eta_days": [
+      2,
+      3
+    ],
+    "vat_rate": 0.1
+  },
+  "SG_HUB": {
+    "city": "Ho Chi Minh City",
+    "region": "South",
+    "base_fee_usd": 1.5,
+    "per_kg_usd": 0.9,
+    "eta_days": [
+      1,
+      2
+    ],
+    "vat_rate": 0.1
+  }
+}

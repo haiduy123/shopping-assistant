@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+.env
+.venv/
+venv/
+/models/
+data/rag/qdrant_local_storage/
+logs/
+*.log
+!vllm_*.log
+evaluation/rag/results/**/*.json

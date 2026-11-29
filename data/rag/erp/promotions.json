@@ -1,0 +1,37 @@
+{
+  "WELCOME10": {
+    "type": "percent",
+    "value": 10,
+    "min_subtotal": 30.0,
+    "active": true,
+    "description": "10% off orders from $30"
+  },
+  "SAVE5": {
+    "type": "fixed",
+    "value": 5.0,
+    "min_subtotal": 40.0,
+    "active": true,
+    "description": "$5 off orders from $40"
+  },
+  "FREESHIP": {
+    "type": "free_shipping",
+    "value": 0,
+    "min_subtotal": 25.0,
+    "active": true,
+    "description": "Free shipping from $25"
+  },
+  "VIP15": {
+    "type": "percent",
+    "value": 15,
+    "min_subtotal": 100.0,
+    "active": true,
+    "description": "15% off orders from $100"
+  },
+  "SUMMER20": {
+    "type": "percent",
+    "value": 20,
+    "min_subtotal": 0.0,
+    "active": false,
+    "description": "Expired summer campaign"
+  }
+}
