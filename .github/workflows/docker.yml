@@ -1,0 +1,15 @@
+# Docker on GitHub's machines: check the compose file, build the API image, import the app inside it.
+name: docker
+on: [push, pull_request]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compose file is valid
+        run: docker compose -f deploy/docker-compose.yml config --quiet
+      - name: Build the API image
+        run: docker build -f deploy/Dockerfile -t shopping-api .
+      - name: The app imports inside the image
+        run: docker run --rm shopping-api python -c "import serving.rag_service.main; print('ok')"

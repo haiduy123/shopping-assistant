@@ -129,3 +129,11 @@ Unit tests: `pip install -r requirements-dev.txt && python -m pytest -q`.
 * Redis errors at runtime are not yet handled as fail-open (quota, cache) / degraded (sessions).
 * `/api/v1/ingest` has no authentication: keep it internal.
 * The guardrail checks that an amount appears in the sources, not that it belongs to the right product.
+## Docker
+
+```bash
+docker compose -f deploy/docker-compose.yml up -d      # vLLM + Qdrant + Redis + API (needs the NVIDIA container toolkit)
+docker compose -f deploy/docker-compose.yml exec api python services/rag/retrieval/ingestion.py --recreate
+```
+
+The API image is built and import-checked in CI on every push (`.github/workflows/docker.yml`).

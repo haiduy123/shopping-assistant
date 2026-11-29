@@ -1,0 +1,51 @@
+# Whole stack on one GPU machine:  docker compose -f deploy/docker-compose.yml up -d
+# Services reach each other by name (vllm, qdrant, redis). Only the API is published, on localhost.
+services:
+  vllm:
+    image: vllm/vllm-openai:v0.11.0
+    command: >
+      --model Qwen/Qwen2.5-1.5B-Instruct --dtype float16 --gpu-memory-utilization 0.6
+      --max-model-len 4096 --enforce-eager --enable-prefix-caching
+      --enable-lora --max-lora-rank 16 --lora-modules nlu-lora=/models/nlu-lora-v1
+    volumes:
+      - ../models:/models:ro
+      - hf-cache:/root/.cache/huggingface
+    ipc: host
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    volumes: [qdrant-data:/qdrant/storage]
+
+  redis:
+    image: redis:7
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis-data:/data]
+
+  api:
+    build: {context: .., dockerfile: deploy/Dockerfile}
+    environment:
+      LLM_BASE_URL: http://vllm:8000/v1
+      QDRANT_URL: http://qdrant:6333
+      REDIS_URL: redis://redis:6379/0
+      REDIS_REQUIRED: "1"
+      NLU_MODEL: nlu-lora
+      NLU_FEW_SHOT: "0"
+      EMBED_DEVICE: cuda
+      MAX_CONCURRENT_TURNS: "4"
+      RATE_LIMIT_PER_MIN: "20"
+    volumes: [../data:/app/data]
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on: [vllm, qdrant, redis]
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]
+
+volumes:
+  hf-cache:
+  qdrant-data:
+  redis-data:

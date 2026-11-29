@@ -1,0 +1,9 @@
+.git
+.github
+.env
+models
+data/rag/qdrant_local_storage
+evaluation/rag/results
+**/__pycache__
+.pytest_cache
+*.log
