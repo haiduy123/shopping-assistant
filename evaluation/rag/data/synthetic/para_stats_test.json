@@ -1,0 +1,14 @@
+{
+  "turns": 315,
+  "generated": 403,
+  "rejected_by": {
+    "too_similar": 131,
+    "missing_protected": 26,
+    "new_number": 3
+  },
+  "status": {
+    "kept_original": 72,
+    "ok": 243
+  },
+  "model": "Qwen/Qwen2.5-7B-Instruct-AWQ"
+}

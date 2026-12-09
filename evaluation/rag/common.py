@@ -140,6 +140,22 @@ def erp(name: str) -> dict[str, Any]:
     return json.loads((settings.ERP_DIR / f"{name}.json").read_text(encoding="utf-8"))
 
 
+CUSTOMER_HEADER = os.getenv("CUSTOMER_HEADER", "x-customer-id")
+
+
+def customer_headers(conv: dict[str, Any]) -> dict[str, str]:
+    """The conversation's customer is signed in: the owner of the order(s) it asks about (the API shows an order
+    only to its own customer). Conversations without an order lookup run signed out, as before."""
+    orders = erp("orders")
+    for t in conv.get("turns", []):
+        for tool in (t.get("expect") or {}).get("tools", []):
+            oid = tool.get("args", {}).get("order_id") if tool.get("name") == "get_order_status" else None
+            owner = (orders.get(oid) or {}).get("customer_id") if oid else None
+            if owner:
+                return {CUSTOMER_HEADER: owner}
+    return {}
+
+
 @lru_cache(maxsize=1)
 def products() -> dict[str, dict[str, Any]]:
     """ASIN -> {asin, title, price, stock} for products that are in the ERP AND have a catalog file."""

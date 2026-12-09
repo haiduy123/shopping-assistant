@@ -1,0 +1,20 @@
+{"turn_id": "test-deep-dive-7#3", "same_meaning": true, "note": ""}
+{"turn_id": "test-browsing-2#0", "same_meaning": true, "note": ""}
+{"turn_id": "test-robustness-6#0", "same_meaning": true, "note": ""}
+{"turn_id": "test-deep-dive-14#2", "same_meaning": false, "note": "to Saigon not in Saigon"}
+{"turn_id": "test-deep-dive-8#4", "same_meaning": true, "note": ""}
+{"turn_id": "test-deep-dive-8#0", "same_meaning": true, "note": ""}
+{"turn_id": "test-switching-6#1", "same_meaning": false, "note": "shipping fee"}
+{"turn_id": "test-browsing-5#0", "same_meaning": true, "note": ""}
+{"turn_id": "test-robustness-10#2", "same_meaning": true, "note": ""}
+{"turn_id": "test-switching-0#3", "same_meaning": true, "note": ""}
+{"turn_id": "test-switching-0#2", "same_meaning": true, "note": ""}
+{"turn_id": "test-browsing-7#0", "same_meaning": true, "note": ""}
+{"turn_id": "test-switching-5#5", "same_meaning": false, "note": "adds brand names from earlier turns; no longer tests resolving \"the yoga mat\""}
+{"turn_id": "test-switching-10#0", "same_meaning": true, "note": ""}
+{"turn_id": "test-deep-dive-6#5", "same_meaning": true, "note": ""}
+{"turn_id": "test-robustness-11#3", "same_meaning": true, "note": ""}
+{"turn_id": "test-robustness-6#3", "same_meaning": true, "note": ""}
+{"turn_id": "test-browsing-8#1", "same_meaning": true, "note": ""}
+{"turn_id": "test-switching-13#3", "same_meaning": false, "note": "add brand name"}
+{"turn_id": "test-robustness-13#2", "same_meaning": true, "note": ""}

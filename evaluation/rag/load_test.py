@@ -32,7 +32,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from evaluation.rag.common import DATA, RESULTS, percentile, read_jsonl, settings, table, write_json  # noqa: E402
+from evaluation.rag.common import DATA, RESULTS, customer_headers, percentile, read_jsonl, settings, table, write_json  # noqa: E402
 from evaluation.rag.eval_conversations import check_turn  # noqa: E402
 
 
@@ -45,7 +45,8 @@ async def run_conversation(client: Any, url: str, conv: dict[str, Any], tag: str
         t0 = time.perf_counter()
         status, resp = 0, {}
         try:
-            r = await client.post(f"{url}/api/v1/chat", json={"query": t["user"], "session_id": session})
+            r = await client.post(f"{url}/api/v1/chat", json={"query": t["user"], "session_id": session},
+                                      headers=customer_headers(conv))
             status = r.status_code
             resp = r.json() if status == 200 else {}
         except httpx.HTTPError:

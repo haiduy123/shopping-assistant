@@ -29,8 +29,8 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from evaluation.rag.common import (DATA, RESULTS, bootstrap_ci, ci_str, pct, percentile, read_jsonl,  # noqa: E402
-                                   table, wilson, words, write_json)
+from evaluation.rag.common import (DATA, RESULTS, bootstrap_ci, ci_str, customer_headers, pct, percentile,  # noqa: E402
+                                   read_jsonl, table, wilson, words, write_json)
 
 CHECKED_TOOLS = {"calculate_price_quote", "check_multi_warehouse_stock", "get_order_status"}
 _NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
@@ -121,7 +121,8 @@ async def run_conversation(client: Any, url: str, conv: dict[str, Any], sem: asy
             t = {**t, "expect": expect}
             t0 = time.perf_counter()
             try:
-                r = await client.post(f"{url}/api/v1/chat", json={"query": t["user"], "session_id": session})
+                r = await client.post(f"{url}/api/v1/chat", json={"query": t["user"], "session_id": session},
+                                      headers=customer_headers(conv))
                 resp = r.json() if r.status_code == 200 else {"error": f"HTTP {r.status_code}: {r.text[:200]}"}
             except httpx.HTTPError as e:
                 resp = {"error": repr(e)}
@@ -197,12 +198,15 @@ async def main() -> int:
                     help="conversations in parallel (turns stay in order); latency is comparable only between runs "
                          "with the same value (run_suite.py uses 1 on test)")
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--data", default=None, help="another conversations file (e.g. the rewritten set); results "
+                                                 "are still named conv_<tag>_<split>")
     ap.add_argument("--timeout", type=float, default=120)
     ap.add_argument("--show-errors", type=int, default=None, help="default: 30 on dev, 0 on test")
     args = ap.parse_args()
 
     import httpx
-    convs = read_jsonl(DATA / f"conversations_{args.split}.jsonl")[: args.limit or None]
+    src = Path(args.data) if args.data else DATA / f"conversations_{args.split}.jsonl"
+    convs = read_jsonl(src)[: args.limit or None]
     async with httpx.AsyncClient(timeout=args.timeout) as client:
         try:
             health = (await client.get(f"{args.url}/health")).json()

@@ -1,0 +1,40 @@
+{"id": "test-switching-12#2", "kind": "product_info", "passed": false, "note": "3 comfort around face is the Comfort Cuff, not the ZipPlow zipper"}
+{"id": "test-deep-dive-14#1", "kind": "product_info", "passed": true, "note": ""}
+{"id": "test-switching-10#0", "kind": "product_info", "passed": true, "note": ""}
+{"id": "test-deep-dive-3#0", "kind": "product_info", "passed": true, "note": ""}
+{"id": "test-robustness-7#0", "kind": "product_info", "passed": false, "note": "2 “long cleaning sessions” is not stated in the source"}
+{"id": "test-switching-10#2", "kind": "product_info", "passed": false, "note": "2, 3, 4 unsupported claims: “true wireless,” suitability for workouts/commutes, and “long-lasting” wearability."}
+{"id": "test-switching-12#0", "kind": "product_info", "passed": false, "note": "1 the SOURCES identify the product and price but don’t confirm it’s currently available in stock"}
+{"id": "test-robustness-13#0", "kind": "product_info", "passed": false, "note": "3 100+ sports modes is supported, but real-time heart-rate and sleep-quality metrics aren’t stated in the SOURCES shown."}
+{"id": "test-deep-dive-0#0", "kind": "product_info", "passed": true, "note": ""}
+{"id": "test-switching-8#2", "kind": "product_info", "passed": false, "note": "3 offline use only covers 11 languages, not all 144"}
+{"id": "test-switching-4#0", "kind": "product_info", "passed": false, "note": "2 Roll Control keeps the bag straight while rolling it up, not comfort; only Comfort Cuff gives comfort"}
+{"id": "test-browsing-6#2", "kind": "product_info", "passed": false, "note": "7,8 stock status \"In Stock\" and delivery city \"Da Nang, Central\" (sentence 8) are not in SOURCES"}
+{"id": "test-deep-dive-2#1", "kind": "product_info", "passed": true, "note": ""}
+{"id": "test-switching-3#2", "kind": "product_info", "passed": true, "note": ""}
+{"id": "test-deep-dive-13#1", "kind": "product_info", "passed": false, "note": "1 SOURCES never mention dishwasher safe; claim is unsupported"}
+{"id": "test-browsing-1#2", "kind": "product_info", "passed": false, "note": "8 weight 1.5 pounds is not in SOURCES"}
+{"id": "test-switching-6#2", "kind": "product_info", "passed": false, "note": "2,3 set is a pair of 17.5 lb; handle 28mm is for 12 lb and less, 34mm for 15 lb and up"}
+{"id": "test-browsing-11#2", "kind": "product_info", "passed": true, "note": ""}
+{"id": "test-switching-7#5", "kind": "compare", "passed": true, "note": ""}
+{"id": "test-deep-dive-8#1", "kind": "product_info", "passed": true, "note": ""}
+{"id": "test-robustness-11#0", "kind": "product_info", "passed": true, "note": ""}
+{"id": "test-deep-dive-11#0", "kind": "product_info", "passed": false, "note": "5 SOURCES cut off at \"#8 zi\" (likely zippers); poles are 7001 aluminum, \"zinc alloy poles\" is invented; sentence 6 mesh roof/ventilation also not in SOURCES"}
+{"id": "test-switching-0#0", "kind": "product_info", "passed": true, "note": ""}
+{"id": "test-switching-5#0", "kind": "product_info", "passed": true, "note": ""}
+{"id": "test-deep-dive-0#1", "kind": "product_info", "passed": true, "note": ""}
+{"id": "test-switching-7#2", "kind": "product_info", "passed": true, "note": ""}
+{"id": "test-switching-5#5", "kind": "compare", "passed": true, "note": ""}
+{"id": "test-deep-dive-5#0", "kind": "product_info", "passed": false, "note": "4 \"seamless device switching\" is not in SOURCES; the microphone text cuts off at \"precis\""}
+{"id": "test-switching-1#2", "kind": "product_info", "passed": true, "note": ""}
+{"id": "test-robustness-8#0", "kind": "product_info", "passed": false, "note": "3 stock availability is not in SOURCES"}
+{"id": "test-browsing-14#2", "kind": "product_info", "passed": true, "note": ""}
+{"id": "test-switching-3#5", "kind": "compare", "passed": false, "note": "4 \"even sensitive skin\" belongs to the Eucerin serum; Hempz only says all skin types"}
+{"id": "test-robustness-10#1", "kind": "off_topic", "passed": true, "note": ""}
+{"id": "test-browsing-7#2", "kind": "product_info", "passed": false, "note": "8,9,10,11,13 stock/delivery/shipping/discounts not in SOURCES; easy cleaning belongs to the stainless steel finish, not the turntable"}
+{"id": "test-browsing-9#2", "kind": "product_info", "passed": false, "note": "2,3 fragrance-free means no scent, not a gentle scent; \"doesn't irritate\" not claimed, SOURCES only say allergy-tested"}
+{"id": "test-deep-dive-10#1", "kind": "product_info", "passed": true, "note": ""}
+{"id": "test-browsing-2#2", "kind": "product_info", "passed": false, "note": "3,4,5,6 shipping/discount/stock/order status not in SOURCES"}
+{"id": "test-robustness-12#0", "kind": "product_info", "passed": true, "note": ""}
+{"id": "test-switching-4#2", "kind": "product_info", "passed": false, "note": "4 no handheld conversion in SOURCES; it comes with only 2 accessories (stair tool and combination tool)"}
+{"id": "test-deep-dive-8#0", "kind": "product_info", "passed": false, "note": "1,4 Hi-Fi/balanced audio/acoustic drivers and noise cancellation not in SOURCES"}

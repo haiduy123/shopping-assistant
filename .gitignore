@@ -11,3 +11,6 @@ logs/
 *.log
 !vllm_*.log
 evaluation/rag/results/**/*.json
+
+*.log
+*.bak
