@@ -26,11 +26,11 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from services.core.config import settings  
 from services.rag.agent.dialogue import DialogueState, Plan  
-from services.rag.agent.guardrails import money_amounts, ungrounded_amounts  
+from services.rag.agent.guardrails import answer_policy, money_amounts, ungrounded_amounts  
 from services.rag.agent.prompts import SYSTEM_PROMPT, format_contexts  
 from services.rag.agent.replies import fact_reply, facts_only  
 from services.rag.agent.sessions import SessionStore, ToolCache, _MemoryKV  
-from services.rag.agent.tools import run_tool  
+from services.rag.agent.tools import acts_for_customer, run_tool  
 from services.rag.integrations.erp_client import MockERPClient
 
 STEP_LIMIT_MESSAGE = "Sorry, I couldn't complete that request. Could you ask about one product at a time?"
@@ -56,6 +56,7 @@ class AgentResult:
     answer: str
     tools: list[dict[str, Any]] = field(default_factory=list)
     ungrounded_amounts: list[float] = field(default_factory=list)
+    policy_flags: list[str] = field(default_factory=list)   # output policy hits (link, payment data, order claim)
     llm_calls: int = 0
     latency_ms: int = 0
 
@@ -74,6 +75,9 @@ def _trim_history(messages: list[AnyMessage]) -> list[AnyMessage]:
     return trimmed
 
 _SENTENCE = re.compile(r"[^\n.!?]*(?:\$\s?\d[\d,]*(?:\.\d+)?)[^\n]*?(?:[.!?](?=\s|$)|\n|$)")
+
+
+POLICY_FALLBACK = "Sorry, I can't help with that here. Ask me about our products, prices, stock or your order."
 
 
 def strip_ungrounded(answer: str, amounts: list[float]) -> str:
@@ -198,11 +202,12 @@ class RAGAgentExecutor:
         return " | ".join(f"{'Customer' if isinstance(m, HumanMessage) else 'Assistant'}: "
                           f"{' '.join(str(m.content).split())[:160]}" for m in msgs[-n:])
 
-    async def _run_tools(self, calls: list[dict[str, Any]]) -> list[AnyMessage]:
+    async def _run_tools(self, calls: list[dict[str, Any]], customer_id: str | None = None) -> list[AnyMessage]:
         if not calls:
             return []
         calls = [{"name": c["name"], "args": c["args"], "id": f"call_{uuid.uuid4().hex[:12]}"} for c in calls]
-        results = await asyncio.gather(*(self._tool(c["name"], c["args"]) for c in calls), return_exceptions=True)
+        results = await asyncio.gather(*(self._tool(c["name"], c["args"], customer_id) for c in calls),
+                                       return_exceptions=True)
         msgs: list[AnyMessage] = [AIMessage(content="", tool_calls=calls)]
         for c, r in zip(calls, results, strict=True):
             if isinstance(r, Exception):
@@ -212,14 +217,17 @@ class RAGAgentExecutor:
             msgs.append(ToolMessage(content=json.dumps(r, ensure_ascii=False), tool_call_id=c["id"], name=c["name"]))
         return msgs
 
-    async def _tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+    async def _tool(self, name: str, args: dict[str, Any], customer_id: str | None = None) -> dict[str, Any]:
+        # a tool that acts for the customer is cached PER customer: one customer's order must never be served
+        # from the cache to another (the args alone, an order ID, are the same for both)
+        key = {**args, "_customer": customer_id} if acts_for_customer(name) else args
         if self.cache is not None:
-            hit = await self.cache.get(name, args)
+            hit = await self.cache.get(name, key)
             if hit is not None:
                 return hit
-        result = await run_tool(name, args, erp=self.erp)
-        if self.cache is not None:
-            await self.cache.set(name, args, result)
+        result = await run_tool(name, args, erp=self.erp, customer_id=customer_id)
+        if self.cache is not None and "error" not in result:
+            await self.cache.set(name, key, result)
         return result
 
     @staticmethod
@@ -238,17 +246,28 @@ class RAGAgentExecutor:
         ais = [m for m in new_messages if isinstance(m, AIMessage) and not m.tool_calls]
         llm_calls = sum(1 for m in new_messages if isinstance(m, AIMessage) and m.response_metadata)
         answer = ais[-1].content if ais and isinstance(ais[-1].content, str) else ""
-        sources = [str(v) for v in tool_out.values()] + [format_contexts(contexts)]
+        # money is grounded by the tools and the ERP list price only: a price written in a seller's listing text
+        # ("now $4.99!") is not a source, or an injected price would pass the check
+        prices = [f"list price {c['price']}" for c in contexts if isinstance(c.get("price"), (int, float))]
+        sources = [str(v) for v in tool_out.values()] + prices
         ungrounded = ungrounded_amounts(answer, sources)
         if ungrounded:
             logger.warning(f"[guardrail] removed ungrounded amounts {ungrounded} from the answer")
             answer = strip_ungrounded(answer, ungrounded)
-        return AgentResult(answer=answer, tools=tools, llm_calls=llm_calls, ungrounded_amounts=ungrounded)
+        policy: list[str] = []
+        if llm_calls:                                   # answers written by code are trusted text
+            answer, policy = answer_policy(answer)
+            if policy:
+                logger.warning(f"[guardrail] removed sentences of the answer: {policy}")
+                answer = answer or POLICY_FALLBACK
+        return AgentResult(answer=answer, tools=tools, llm_calls=llm_calls, ungrounded_amounts=ungrounded,
+                           policy_flags=policy)
 
     async def _prepare_turn(self, query: str, contexts: list[dict[str, Any]], session_id: str | None,
-                            plan: Plan, dialogue: DialogueState) -> tuple[dict[str, Any], dict[str, Any], int]:
+                            plan: Plan, dialogue: DialogueState,
+                            customer_id: str | None = None) -> tuple[dict[str, Any], dict[str, Any], int]:
         history = (await self._values(session_id))["messages"]
-        pre = await self._run_tools(plan.tool_calls)
+        pre = await self._run_tools(plan.tool_calls, customer_id)
         inputs = {"messages": [*history, HumanMessage(content=query), *pre], "contexts": contexts,
                   "focus": plan.focus, "allowed_tools": plan.allowed_tools, "dialogue": dialogue.to_dict()}
         return self._config(), inputs, len(history)
@@ -264,11 +283,12 @@ class RAGAgentExecutor:
         await self._save_turn(session_id, [HumanMessage(content=query), AIMessage(content=plan.reply)], dialogue)
 
     async def _answer_facts_by_code(self, query: str, contexts: list[dict[str, Any]], session_id: str | None,
-                                    plan: Plan, dialogue: DialogueState) -> AgentResult:
+                                    plan: Plan, dialogue: DialogueState,
+                                    customer_id: str | None = None) -> AgentResult:
         """Price / stock / order turn: run the tools and write the answer from their results (no LLM call).
         Saved like a normal turn (question, tool calls, tool results, answer), so the next turn's history and
         the LLM see the same conversation as if the model had answered."""
-        pre = await self._run_tools(plan.tool_calls)
+        pre = await self._run_tools(plan.tool_calls, customer_id)
         results = []
         for m in pre:
             if isinstance(m, ToolMessage):
@@ -283,16 +303,17 @@ class RAGAgentExecutor:
 
     # ---------------------------------------------------------------- public API
     async def run_turn(self, query: str, contexts: list[dict[str, Any]], session_id: str | None,
-                       plan: Plan, dialogue: DialogueState) -> AgentResult:
+                       plan: Plan, dialogue: DialogueState, customer_id: str | None = None) -> AgentResult:
         t0 = time.perf_counter()
         if plan.reply is not None:
             await self._reply_by_code(query, session_id, plan, dialogue)
             return AgentResult(answer=plan.reply, latency_ms=int((time.perf_counter() - t0) * 1000))
         if facts_only(plan.intents, plan.tool_calls, plan.asked_features):
-            result = await self._answer_facts_by_code(query, contexts, session_id, plan, dialogue)
+            result = await self._answer_facts_by_code(query, contexts, session_id, plan, dialogue, customer_id)
             result.latency_ms = int((time.perf_counter() - t0) * 1000)
             return result
-        config, inputs, n_before = await self._prepare_turn(query, contexts, session_id, plan, dialogue)
+        config, inputs, n_before = await self._prepare_turn(query, contexts, session_id, plan, dialogue,
+                                                            customer_id)
         try:
             final = await self.app.ainvoke(inputs, config)
         except GraphRecursionError:
@@ -305,7 +326,8 @@ class RAGAgentExecutor:
         return result
 
     async def stream_turn(self, query: str, contexts: list[dict[str, Any]], session_id: str | None,
-                          plan: Plan, dialogue: DialogueState) -> AsyncIterator[dict[str, Any]]:
+                          plan: Plan, dialogue: DialogueState,
+                          customer_id: str | None = None) -> AsyncIterator[dict[str, Any]]:
         """Yields {"type": "token" | "tool_start" | "tool_end" | "done", ...} events for SSE."""
         t0 = time.perf_counter()
         if plan.reply is not None:
@@ -317,7 +339,7 @@ class RAGAgentExecutor:
         for c in plan.tool_calls:
             yield {"type": "tool_start", "name": c["name"], "args": c["args"]}
         if facts_only(plan.intents, plan.tool_calls, plan.asked_features):
-            result = await self._answer_facts_by_code(query, contexts, session_id, plan, dialogue)
+            result = await self._answer_facts_by_code(query, contexts, session_id, plan, dialogue, customer_id)
             for c in plan.tool_calls:
                 yield {"type": "tool_end", "name": c["name"]}
             yield {"type": "token", "content": result.answer}
@@ -325,7 +347,8 @@ class RAGAgentExecutor:
                    "ungrounded_amounts": result.ungrounded_amounts,
                    "latency_ms": int((time.perf_counter() - t0) * 1000)}
             return
-        config, inputs, n_before = await self._prepare_turn(query, contexts, session_id, plan, dialogue)
+        config, inputs, n_before = await self._prepare_turn(query, contexts, session_id, plan, dialogue,
+                                                            customer_id)
         for c in plan.tool_calls:
             yield {"type": "tool_end", "name": c["name"]}
         final: dict[str, Any] | None = None

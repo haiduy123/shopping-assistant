@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Literal
 
+from loguru import logger
 from pydantic import BaseModel, Field
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]  # services/rag/agent/tools.py -> project root
@@ -204,14 +205,28 @@ async def check_multi_warehouse_stock(product_id: str, quantity: int = 1, prefer
     }
 
 
-async def get_order_status(order_id: str, erp: MockERPClient | None = None) -> dict[str, Any]:
-    """Order status, items, delivery estimate and tracking number. (A real system must also check that
-    the order belongs to the signed-in customer before answering.)"""
+SIGN_IN_MESSAGE = "Order details are only shown to the customer who placed the order. Please sign in first."
+
+
+async def get_order_status(order_id: str, erp: MockERPClient | None = None,
+                           customer_id: str | None = None) -> dict[str, Any]:
+    """Order status, items, delivery estimate and tracking number, for the order's OWN customer only.
+
+    customer_id is the signed-in customer, passed by code from the request, never by the model (it is not in
+    OrderStatusInput, so the model cannot set it). Without it: sign in first. An order of another customer gets
+    the SAME answer as an unknown ID, so the tool cannot be used to find out which order IDs exist."""
+    if not customer_id:
+        return _error("sign_in_required", SIGN_IN_MESSAGE)
     erp = erp or get_erp_client()
+    not_found = _error("order_not_found", f"No order with ID {order_id} on this account. "
+                                          "Ask the customer to double-check it.")
     try:
         o = await erp.get_order(order_id)
     except NotFoundError:
-        return _error("order_not_found", f"No order with ID {order_id}. Ask the customer to double-check it.")
+        return not_found
+    if o.get("customer_id") != customer_id:
+        logger.warning(f"[tools] order {order_id} asked by another customer")   # audit trail, no details
+        return not_found
     items = "; ".join(f"{i['quantity']} x {i['title'][:60]}" for i in o["items"])
     return {
         "order_id": o["order_id"],
@@ -234,6 +249,7 @@ class ToolSpec:
     description: str
     args_schema: type[BaseModel]
     coroutine: Callable[..., Awaitable[dict[str, Any]]]
+    acts_for_customer: bool = False    # gets the signed-in customer_id from code (on-behalf-of), not from the model
 
 
 TOOL_SPECS: list[ToolSpec] = [
@@ -248,18 +264,26 @@ TOOL_SPECS: list[ToolSpec] = [
     ToolSpec("get_order_status",
              "Status, items, delivery estimate and tracking number of an existing order. Use when the customer "
              "gives an order ID.",
-             OrderStatusInput, get_order_status),
+             OrderStatusInput, get_order_status, acts_for_customer=True),
 ]
 TOOLS_BY_NAME = {t.name: t for t in TOOL_SPECS}
 
 
-async def run_tool(name: str, args: dict[str, Any], erp: MockERPClient | None = None) -> dict[str, Any]:
-    """Validate args with the tool's schema and run it (tests, eval, SFT data builder)."""
+async def run_tool(name: str, args: dict[str, Any], erp: MockERPClient | None = None,
+                   customer_id: str | None = None) -> dict[str, Any]:
+    """Validate args with the tool's schema and run it. customer_id (the signed-in customer, from the request)
+    goes only to tools that act for the customer; the args come from the plan or the model and never carry it."""
     spec = TOOLS_BY_NAME.get(name)
     if spec is None:
         return _error("unknown_tool", f"Tool {name} does not exist.", valid_tools=list(TOOLS_BY_NAME))
     validated = spec.args_schema.model_validate(args)
-    return await spec.coroutine(**validated.model_dump(), erp=erp)
+    extra = {"customer_id": customer_id} if spec.acts_for_customer else {}
+    return await spec.coroutine(**validated.model_dump(), erp=erp, **extra)
+
+
+def acts_for_customer(name: str) -> bool:
+    spec = TOOLS_BY_NAME.get(name)
+    return bool(spec and spec.acts_for_customer)
 
 
 def openai_tool_schemas() -> list[dict[str, Any]]:

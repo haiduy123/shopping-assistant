@@ -64,7 +64,8 @@ async def resolve_expectations(turn: dict[str, Any], erp_client: MockERPClient) 
         e.setdefault("product", asin)
     if "order" in e:
         oid = e.pop("order")
-        res = await run_tool(ORDER, {"order_id": oid}, erp=erp_client)
+        owner = (await erp_client.get_order(oid))["customer_id"]       # the order's own customer is signed in
+        res = await run_tool(ORDER, {"order_id": oid}, erp=erp_client, customer_id=owner)
         tools.append({"name": ORDER, "args": {"order_id": oid}})
         if res.get("tracking_number"):
             e.setdefault("answer_has", []).append(res["tracking_number"])

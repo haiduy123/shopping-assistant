@@ -51,6 +51,10 @@ MAX_CONCURRENT_TURNS = int(os.getenv("MAX_CONCURRENT_TURNS", "4"))   # 0 = no li
 QUEUE_TIMEOUT_S = float(os.getenv("QUEUE_TIMEOUT_S", "10"))
 NLU_MODEL = os.getenv("NLU_MODEL", settings.LLM_MODEL)  # e.g. a LoRA adapter name served by the same vLLM
 FEATURE_MATCH_MIN = float(os.getenv("FEATURE_MATCH_MIN", "0.6"))  # calibrate: scripts/check_features.py
+# The signed-in customer, for tools that act for the customer (order status). This demo has no login: the header is
+# trusted as if an auth gateway in front of the API had verified the user (e.g. a JWT) and set it, removing any
+# value the client sent. Without the gateway, anyone could claim any customer ID, so do NOT expose it directly.
+CUSTOMER_HEADER = os.getenv("CUSTOMER_HEADER", "x-customer-id")
 
 state: dict[str, Any] = {}
 admission = Admission(MAX_CONCURRENT_TURNS, QUEUE_TIMEOUT_S)
@@ -220,6 +224,10 @@ async def _prepare(req: ChatRequest) -> dict[str, Any]:
             "candidates": candidates, "timings": timings}
 
 
+def _customer(request: Request) -> str | None:
+    return (request.headers.get(CUSTOMER_HEADER) or "").strip() or None
+
+
 @app.post("/api/v1/chat", response_model=ChatResponse)
 async def chat(req: ChatRequest, request: Request):
     await _check_quota(req, request)
@@ -228,7 +236,8 @@ async def chat(req: ChatRequest, request: Request):
         p = await _prepare(req)
         plan: Plan = p["plan"]
         try:
-            res = await state["agent"].run_turn(req.query, p["contexts"], req.session_id, plan, p["dialogue"])
+            res = await state["agent"].run_turn(req.query, p["contexts"], req.session_id, plan, p["dialogue"],
+                                                customer_id=_customer(request))
         except Exception as e:
             REQUESTS.labels("chat", "error").inc()
             logger.exception("agent failed")
@@ -264,7 +273,8 @@ async def chat_stream(req: ChatRequest, request: Request):
                  "items": _brief(p["contexts"])}
         try:
             yield f"data: {json.dumps(first, ensure_ascii=False)}\n\n"
-            async for ev in state["agent"].stream_turn(req.query, p["contexts"], req.session_id, plan, p["dialogue"]):
+            async for ev in state["agent"].stream_turn(req.query, p["contexts"], req.session_id, plan, p["dialogue"],
+                                                       customer_id=_customer(request)):
                 if ev["type"] == "done":
                     _record(ev["tools"], ev["ungrounded_amounts"])
                 yield f"data: {json.dumps(ev, ensure_ascii=False, default=str)}\n\n"
